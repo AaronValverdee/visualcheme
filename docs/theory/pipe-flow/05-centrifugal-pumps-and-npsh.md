@@ -45,11 +45,11 @@ A **radial centrifugal pump** is the workhorse of chemical process plants — se
 
 ### 1.1 Total Head Developed by a Pump
 
-**[S&L]** Eq. (14.2) (p. 397) defines pump head $H$ ($\text{m}$ or $\text{ft}$ of flowing liquid) as the increase in total mechanical head (Energy Grade Line) from suction ($s$) to discharge ($d$):
+**[S&L]** Eq. (14.2) (p. 397) defines pump head $H$ ($\text{m}$ or $\text{ft}$ of flowing liquid) as the increase in total mechanical head ([Energy Grade Line](04-grade-lines-and-elevation.md#22-energy-grade-line-total-head)) from suction ($s$) to discharge ($d$):
 
 $$H = \left(\frac{v_d^2}{2g} + z_d + \frac{P_d}{\rho_d g}\right) - \left(\frac{v_s^2}{2g} + z_s + \frac{P_s}{\rho_s g}\right)$$
 
-For Visualcheme's uniform-diameter in-line pump ($v_d = v_s$, $z_d = z_s$, $\rho_d \approx \rho_s$), this reduces directly to the static pressure jump $\Delta P_{\text{pump}} = \rho g H$ (`pumpJump` in `pipe_unit.ts`). Crucially, both **[T&S]** (p. 1236) and **[S&L]** (p. 397) emphasize that centrifugal pump curves are plotted in **head $H$ (meters of liquid)** rather than $\Delta P$, because for low-viscosity liquids a given impeller and speed produces the **same head $H$** regardless of fluid density $\rho$, while the pressure rise $\Delta P = \rho g H$ scales proportionally with $\rho$.
+For Visualcheme's uniform-diameter in-line pump ($v_d = v_s$, $z_d = z_s$, $\rho_d \approx \rho_s$), this reduces directly to the static pressure jump $\Delta P_{\text{pump}} = \rho g H$ ([`pumpJump`](../fundamentals/02-conservation-and-second-law.md#4-point-discontinuities-jumps-at-fittings-valves-vessels-and-pumps) in `pipe_unit.ts`), lifting both [HGL and EGL](04-grade-lines-and-elevation.md#23-behavior-of-hgl-and-egl-across-every-pipeline-element) upward by $+H$. Crucially, both **[T&S]** (p. 1236) and **[S&L]** (p. 397) emphasize that centrifugal pump curves are plotted in **head $H$ (meters of liquid)** rather than $\Delta P$: physically, the spinning impeller imparts a fixed tangential velocity $u_{\text{tip}} = \omega r$ to the liquid, generating kinetic energy per unit mass $\propto u_{\text{tip}}^2$ — which converts to the **exact same column height $H = \Delta P/(\rho g)$** regardless of [fluid density $\rho$](../fundamentals/01-thermophysical-properties.md#36-dippr-105-rackett-liquid-molar-density-ext) (for low-viscosity liquids), while discharge pressure $\Delta P = \rho g H$ and [shaft brake power](#4-hydraulic-power-brake-power-and-pump-heating) scale proportionally with $\rho$!
 
 ### 1.2 Pump Selection Scope & Specific Speed (Textbook Context)
 
@@ -91,8 +91,8 @@ Captures the physical quadratic growth of eye-inlet acceleration and vane-entran
 
 - **Affinity Laws** (**[S&L]** Eqs. 14.3–14.6, p. 399): For a given pump geometry when changing shaft rotational speed $N$ or trimming impeller diameter $D_{\text{imp}}$:
   $$\frac{Q_2}{Q_1} = \frac{N_2}{N_1} = \frac{D_2}{D_1}, \qquad \frac{H_2}{H_1} = \left(\frac{N_2}{N_1}\right)^2 = \left(\frac{D_2}{D_1}\right)^2, \qquad \frac{P_{B,2}}{P_{B,1}} = \left(\frac{N_2}{N_1}\right)^3$$
-  *(This explains why **[T&S]** p. 1238 recommends variable-speed drives over discharge-valve throttling for large flows: reducing speed cuts power as $Q^3$ instead of dissipating head across a valve!)*
-- **Viscosity Derating** (**[S&L]** Fig. 14.5, p. 399): High liquid viscosity lowers $H(Q)$ and $\eta(Q)$ while increasing $P_B$. Visualcheme currently evaluates the water-basis $H(Q)$ curve without viscosity derating — an important assumption to recognize when pumping viscous fluids like cold ethylene glycol ($\sim 20\text{ cP}$, still below Towler's $50\text{ cP}$ threshold).
+  *(This explains why **[T&S]** p. 1238 recommends variable-speed drives over [discharge-valve throttling](03-minor-losses-fittings-and-valves.md#4-industrial-valves-and-partial-opening-throttling-valvetype-valveopeningpct) for large flows: reducing speed by $20\%$ cuts flow by $20\%$ while cutting shaft power by nearly $50\%$, instead of dissipating excess head into [Second-Law lost work](../fundamentals/02-conservation-and-second-law.md#5-dissipation-second-law-analysis-and-lost-work-s-and-l-ch-10) across a throttled valve!)*
+- **Viscosity Derating** (**[S&L]** Fig. 14.5, p. 399): High [liquid viscosity](../fundamentals/01-thermophysical-properties.md#34-dippr-101-vapor-pressure-and-liquid-viscosity-ext) increases internal disk friction inside the casing, lowering $H(Q)$ and $\eta(Q)$ while raising $P_B$. Visualcheme currently evaluates the water-basis $H(Q)$ curve without viscosity derating — an important assumption to recognize when pumping viscous fluids like cold ethylene glycol ($\sim 20\text{ cP}$, still below Towler's $50\text{ cP}$ threshold).
 
 ---
 
@@ -100,26 +100,26 @@ Captures the physical quadratic growth of eye-inlet acceleration and vane-entran
 
 ### 3.1 System Head Equation (`lineHead` in `pump.ts`)
 
-The total head required by the piping system to deliver flow $Q$ from inlet state $(P_{\text{in}}, z_{\text{in}})$ to delivery state $(P_{\text{delivery}}, z_{\text{out}})$ combines a flow-independent **static head** and flow-dependent **dynamic + kinetic head** (**[T&S]** Ch. 20.7.5, p. 1238 & Eq. 20.17, p. 1232):
+The total head required by the piping system to deliver flow $Q$ from inlet state $(P_{\text{in}}, z_{\text{in}})$ to delivery state $(P_{\text{delivery}}, z_{\text{out}})$ combines a flow-independent **static head** (from [elevation rise and vessel pressure difference](04-grade-lines-and-elevation.md#1-the-core-pedagogical-distinction-pressure-drop-ne-head-loss)) and a quadratic flow-dependent **dynamic + kinetic head** (from [Darcy friction](02-friction-and-moody-diagram.md#1-the-darcy-weisbach-equation-and-friction-factor-conventions) and [minor losses](03-minor-losses-fittings-and-valves.md#1-two-methods-for-minor-losses-velocity-heads-k-vs-equivalent-length-led)) (**[T&S]** Ch. 20.7.5, p. 1238 & Eq. 20.17, p. 1232):
 
 $$H_{\text{sys}}(Q) = \underbrace{\Delta z + \frac{P_{\text{delivery}} - P_{\text{in}}}{\rho g}}_{H_{\text{static}}} + \underbrace{\left[f(Q)\frac{L}{D} + \Sigma K_{\text{fittings}} + K_{\text{valve}}\right]\frac{v^2}{2g}}_{h_{\text{friction}} + h_{\text{minor}}} + \underbrace{(a_{\text{out}} - a_{\text{in}})\frac{v^2}{2g}}_{h_{\text{kinetic}}}$$
 
-where $a_{\text{in}} = 0$ if drawing from a still vessel (`entrance ≠ none`) else $1$ (flowing pipe), and $a_{\text{out}} = 0$ if discharging into a still tank (`exit = sudden`, where $K_{\text{out}} = 1$ already accounts for dissipating $v^2/2g$) else $1$.
+where $a_{\text{in}} = 0$ if drawing from a [still vessel (`entrance ≠ none`)](03-minor-losses-fittings-and-valves.md#31-pipe-entrances-from-a-still-vessel-entrance) else $1$ (flowing pipe), and $a_{\text{out}} = 0$ if discharging into a [still tank (`exit = sudden`)](03-minor-losses-fittings-and-valves.md#32-sudden-exit-into-a-receiving-tank-exit-sudden-kout-10) (where $K_{\text{out}} = 1$ already accounts for dissipating $v^2/2g$) else $1$.
 
 ### 3.2 Finding the Operating Point (`solveOperatingPoint`)
 
-The **operating (duty) point** $(Q^*, H^*)$ is the unique steady-state intersection where head supplied equals head demanded (**[T&S]** Fig. 20.17 & Example 20.8, pp. 1239–1240):
+The **operating (duty) point** $(Q^*, H^*)$ is the unique steady-state intersection where head supplied by the impeller equals head demanded by the piping (**[T&S]** Fig. 20.17 & Example 20.8, pp. 1239–1240):
 
 $$H_{\text{pump}}(Q^*) = H_{\text{sys}}(Q^*)$$
 
-Because $H_{\text{pump}}(Q)$ decreases monotonically while $H_{\text{sys}}(Q)$ increases monotonically with $Q$:
-1. **Dead-Head Detection**: If $H_{\text{static}} \ge H_{\text{shutoff}}$, the curves never intersect ($Q^* = 0$, `status: 'dead_head'`). In `operating_point` mode, flow stops (`NO FLOW`), pressure reduces to a hydrostatic liquid column $P(x) = P_{\text{in}} - \rho g z(x)$, and a red `Model invalid` alert fires (preset `Pump cannot meet the static head`).
-2. **Runout Detection**: If $H_{\text{pump}}(Q_{\max}) > H_{\text{sys}}(Q_{\max})$, the system offers less resistance than the pump curve's rightmost endpoint (`status: 'runout'`), triggering a `Caution` warning.
+Because $H_{\text{pump}}(Q)$ decreases monotonically while $H_{\text{sys}}(Q)$ increases monotonically with $Q$, the operating point is inherently **self-stabilizing**: if a disturbance briefly raises $Q$ above $Q^*$, system resistance exceeds pump head and decelerates the liquid back to $Q^*$.
+1. **Dead-Head Detection**: If $H_{\text{static}} \ge H_{\text{shutoff}}$, the curves never intersect ($Q^* = 0$, `status: 'dead_head'`). In `operating_point` mode, flow stops (`NO FLOW`), pressure reduces to a hydrostatic liquid column $P(x) = P_{\text{in}} - \rho g z(x)$, and a red [`Model invalid` alert](06-validity-phase-change-and-presets.md#21-model-invalid-alerts-hard-physical-failures) fires (preset `Pump cannot meet the static head`). In a real plant, running dead-headed converts $100\%$ of shaft power into heat inside the trapped casing liquid, rapidly boiling it and destroying mechanical seals!
+2. **Runout Detection**: If $H_{\text{pump}}(Q_{\max}) > H_{\text{sys}}(Q_{\max})$, the system offers less resistance than the pump curve's rightmost endpoint (`status: 'runout'`), triggering a [`Caution` warning](06-validity-phase-change-and-presets.md#22-caution-warnings-engineering-risk-or-model-strain).
 3. **Bisection Solver**: Otherwise, 70 iterations of bisection on $g(Q) = H_{\text{pump}}(Q) - H_{\text{sys}}(Q)$ over $[0, Q_{\max}]$ locate $Q^*$ to relative precision $2^{-70} \approx 10^{-21}$.
 
 ### 3.3 Drive Modes & the Pump Chart (`#pump-chart-wrapper`)
 
-- **`Operating point (pump meets system)`**: Automatically sets $v_{\text{in}} = Q^* / A$ (disabling the velocity slider's effect) so the RK4 march lands the outlet right at $P_{\text{delivery}}$ (within tiny non-isothermal $\rho(T)$ drift). Throttling the in-line valve raises $K_{\text{valve}}$, steepening the amber **System** curve and sliding the operating point left and up along the gold **Pump head** curve — exactly illustrating discharge throttling (**[T&S]** p. 1238; **[S&L]** p. 398)!
+- **`Operating point (pump meets system)`**: Automatically sets $v_{\text{in}} = Q^* / A$ (disabling the velocity slider's effect) so the [RK4 march](06-validity-phase-change-and-presets.md#32-classical-4th-order-runge-kutta-rk4-with-point-jumps) lands the outlet right at $P_{\text{delivery}}$ (within tiny non-isothermal $\rho(T)$ drift). Throttling the [in-line valve](03-minor-losses-fittings-and-valves.md#42-tabulated-kh-data-and-log-log-power-law-interpolation-frictionts) raises $K_{\text{valve}}$, steepening the amber **System** curve and sliding the operating point left and up along the gold **Pump head** curve — exactly illustrating discharge throttling (**[T&S]** p. 1238; **[S&L]** p. 398)!
 - **`Imposed velocity (slider)`**: Forces the slider flow $Q$ through the line and plots both the pump head at $Q$ and separate markers for $H_{\text{sys}}(Q)$ and the natural balance intersection $(Q^*, H^*)$, showing why imposing an arbitrary flow misses $P_{\text{delivery}}$.
 
 ---
@@ -131,7 +131,7 @@ Because $H_{\text{pump}}(Q)$ decreases monotonically while $H_{\text{sys}}(Q)$ i
 | **Hydraulic (Theoretical) Power** | $P_{\text{hyd}} = \rho g Q H = \dot{m} g H = Q\,\Delta P_{\text{pump}}$ | `pipe_unit.ts` L690; **[S&L]** Eq. (14.1) p. 397 & Heuristic 39 Eq. (6.3) p. 151 ($\text{THp} = \text{gpm}\cdot\Delta P_{\text{psi}}/1714$) |
 | **Pump Shaft (Brake) Power** | $P_B = \dfrac{P_{\text{hyd}}}{\eta} = \dfrac{\rho g Q H}{\eta}$ | Reported on **`Pump Head`** KPI card (blank if $\eta < 0.08$); **[T&S]** Eqs. (20.18)–(20.19) p. 1233; **[S&L]** Eq. (16.16) p. 453 |
 | **Electric Motor Power** *(reference)* | $P_C = \dfrac{P_B}{\eta_M}$ | **[T&S]** Eq. (20.22) & Table 20.5 p. 1244 ($E_e = 80\text{–}97\%$); **[S&L]** Eqs. (16.16, 16.18) p. 453 ($\eta_M = 0.80 + 0.0319\ln P_B - 0.00182(\ln P_B)^2$) |
-| **Pump Discharge Heating** | $\Delta T_{\text{pump}} = \dfrac{g H}{c_p}\!\left(\dfrac{1}{\eta} - 1 + \beta T\right)$ | `pumpJump` (`pipe_unit.ts` L91–96); physically matches **[S&L]** Ch. 14.1 p. 400 & Example 14.1 ($\eta$ held $\ge 0.08$ in division) |
+| **Pump Discharge Heating** | $\Delta T_{\text{pump}} = \dfrac{g H}{c_p}\!\left(\dfrac{1}{\eta} - 1 + \beta T\right)$ | [`pumpJump`](../fundamentals/02-conservation-and-second-law.md#4-point-discontinuities-jumps-at-fittings-valves-vessels-and-pumps) (`pipe_unit.ts` L91–96); uses [thermal expansivity $\beta$](../fundamentals/01-thermophysical-properties.md#38-isobaric-thermal-expansivity-beta) & matches **[S&L]** Example 14.1 |
 
 ---
 
@@ -139,21 +139,24 @@ Because $H_{\text{pump}}(Q)$ decreases monotonically while $H_{\text{sys}}(Q)$ i
 
 ### 5.1 Cavitation Physics
 
-Inside a centrifugal pump, liquid accelerates sharply into the impeller eye, creating a local low-pressure minimum below the suction flange pressure. If local static pressure drops to the liquid's saturation vapor pressure $P_v(T)$, vapor bubbles nucleate rapidly; as they sweep into higher-pressure impeller passages, they **collapse violently**, generating micro-jet shock waves that pit metal vanes, destroy mechanical seals, induce heavy noise/vibration, and collapse pump head and efficiency (**[T&S]** Ch. 20.7.4, p. 1236; **[S&L]** Ch. 14.1, p. 399).
+Inside a centrifugal pump, liquid accelerates sharply into the narrow **impeller eye**, creating a local low-pressure minimum below the suction flange pressure. If local static pressure drops to the liquid's [saturation vapor pressure $P_v(T)$](../fundamentals/01-thermophysical-properties.md#34-dippr-101-vapor-pressure-and-liquid-viscosity-ext), vapor bubbles nucleate rapidly; milliseconds later, as they sweep into higher-pressure impeller passages, they **collapse violently** (unlike sustained downstream [flashing](06-validity-phase-change-and-presets.md#21-model-invalid-alerts-hard-physical-failures)), generating localized micro-jet shock waves that pit metal vanes, destroy mechanical seals, induce heavy crackling noise and vibration, and collapse pump head and efficiency (**[T&S]** Ch. 20.7.4, p. 1236; **[S&L]** Ch. 14.1, p. 399).
 
 ### 5.2 $NPSH_a$ Governing Equation
 
-**[T&S]** Eq. (20.21) (p. 1237, Example 20.7) defines the **Net Positive Suction Head Available** ($NPSH_a$) at the pump suction centerline:
+**[T&S]** Eq. (20.21) (p. 1237, Example 20.7) defines the **Net Positive Suction Head Available** ($NPSH_a$) at the pump suction centerline — the total suction stagnation head above the liquid's vapor-pressure head:
 
 $$NPSH_a = \frac{P_1 - P_v(T)}{\rho g} + z_1 - h_{fs}$$
 
 where in Visualcheme (`pump.ts` L93–95, L116–119; `pipe_unit.ts` L510–531):
 - $P_1 = P_{\text{in}}$: absolute pressure above the liquid in the suction feed vessel (or static pressure at inlet pipe).
-- $P_v = P^{\text{sat}}(T_{\text{in}})$: saturation vapor pressure of the working fluid at suction temperature.
+- $P_v = P^{\text{sat}}(T_{\text{in}})$: [DIPPR 101 saturation vapor pressure](../fundamentals/01-thermophysical-properties.md#34-dippr-101-vapor-pressure-and-liquid-viscosity-ext) of the working fluid at suction temperature.
 - $z_1 = -x_{\text{pump}}\,\Delta z$: elevation of the suction liquid surface **above** the pump centerline (positive if the tank sits above the pump = *flooded suction*; negative if the pump sits partway up an uphill line = *suction lift*!).
-- $h_{fs}$: suction-line frictional and minor head losses upstream of the pump station ($x \le x_{\text{pump}}$), net of the inlet kinetic head already carried when the inlet is a flowing pipe rather than a still vessel:
+- $h_{fs}$: suction-line [frictional](02-friction-and-moody-diagram.md#1-the-darcy-weisbach-equation-and-friction-factor-conventions) and [minor head losses](03-minor-losses-fittings-and-valves.md#1-two-methods-for-minor-losses-velocity-heads-k-vs-equivalent-length-led) upstream of the pump station ($x \le x_{\text{pump}}$), net of the inlet kinetic head already carried when the inlet is a flowing pipe rather than a still vessel:
   $$h_{fs} = h_{f,\text{suction}} + h_{m,\text{suction}} - a_{\text{in}}\frac{v^2}{2g}$$
   *(Notice why: from a still vessel, $a_{\text{in}} = 0$ and the pump's total suction head is $P_1/(\rho g) + z_1 - h_{f,s} - h_{m,s}$; from an already-flowing pipe at static pressure $P_1$, the fluid arrives with stagnation head $P_1/(\rho g) + v^2/(2g)$, so $a_{\text{in}} = 1$ adds $+v^2/(2g)$ to $NPSH_a$! Verified in `tests/pump_line.test.ts` lines 236–262.)*
+
+> [!TIP]
+> **Five Engineering Levers to Eliminate Pump Cavitation**: Reading the $NPSH_a$ equation term-by-term shows every physical remedy: (1) **Raise $P_1$** (pressurize the suction drum); (2) **Lower $T_{\text{in}}$** (subcool the feed to slash $P_v(T)$ exponentially); (3) **Raise $z_1$** (mount the pump at grade directly beneath the feed vessel, minimizing `pump_position_pct`); (4) **Slash $h_{fs}$** (oversize the suction pipe diameter $D$ — remember $h_f \propto D^{-5}$! — remove unnecessary suction elbows, and keep throttling valves strictly on the *discharge* side); or (5) **Lower $NPSH_r$** (select a lower-speed or double-suction impeller, or reduce flow $Q$).
 
 ### 5.3 Cavitation Criterion, Safety Margin & Visual Status
 

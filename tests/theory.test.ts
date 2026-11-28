@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { TheoryRepository } from '../src/core/theory/repository';
-import { THEORY_CONCEPTS, getTheoryConcept, resolveWarningConceptId } from '../src/core/theory/concepts';
+import {
+  THEORY_CONCEPTS,
+  findConceptByTarget,
+  getConnectedConceptsForDoc,
+  getTheoryConcept,
+  resolveWarningConceptId
+} from '../src/core/theory/concepts';
 import { parseFrontmatter, parseTheoryDocument, resolveTheoryHref, renderInlineRichText } from '../src/core/theory/markdown_parser';
 import { parseHashRoute, buildTheoryHash, buildSimulatorHash } from '../src/ui/router';
 import { PipeUnit } from '../src/core/units/pipe/pipe_unit';
@@ -47,11 +53,31 @@ describe('Theory Repository & Markdown/KaTeX Engine', () => {
       // Every page in docs/theory contains rendered KaTeX math
       expect(html).toContain('class="katex"');
 
-      // All cross-links inside rendered pages resolve to existing documents
-      const slugMatches = html.matchAll(/data-theory-slug="([^"]+)"/g);
-      for (const m of slugMatches) {
+      // All cross-links (both doc slugs AND section anchors) inside rendered pages resolve cleanly
+      const linkErrors: string[] = [];
+      const linkMatches = html.matchAll(/<a[^>]+data-theory-slug="([^"]+)"(?:\s+data-theory-anchor="([^"]+)")?/g);
+      for (const m of linkMatches) {
         const linkedSlug = m[1];
-        expect(TheoryRepository.getDoc(linkedSlug), `Broken crosslink "${linkedSlug}" in ${doc.slug}`).toBeDefined();
+        const linkedAnchor = m[2];
+        const targetDoc = TheoryRepository.getDoc(linkedSlug);
+        if (!targetDoc) {
+          linkErrors.push(`Broken crosslink "${linkedSlug}" in ${doc.slug}`);
+          continue;
+        }
+        if (linkedAnchor) {
+          const targetHeadings = targetDoc.headings.map((h) => h.slug);
+          if (!targetHeadings.includes(linkedAnchor)) {
+            linkErrors.push(
+              `Broken anchor "${linkedSlug}#${linkedAnchor}" inside "${doc.slug}" (available: ${targetHeadings.join(', ')})`
+            );
+          }
+        }
+      }
+      expect(linkErrors).toEqual([]);
+
+      // Per-section previews extracted for all h2/h3 headings
+      for (const h of doc.headings) {
+        expect(doc.sections[h.slug], `Missing section preview for ${doc.slug}#${h.slug}`).toBeDefined();
       }
     }
   });
@@ -89,16 +115,28 @@ describe('Theory Repository & Markdown/KaTeX Engine', () => {
     expect(body).toContain('Body');
   });
 
-  it('renders rich inline text with math and citation tags for popovers', () => {
-    const html = renderInlineRichText('Uses **[T&S]** Eq. (20.1) with $f_D = 8 f_{\\text{T\\&S}}$ and `friction.ts`.');
+  it('renders rich inline text with math, citation tags, and inline concept hyperlinks', () => {
+    const html = renderInlineRichText(
+      'Uses **[T&S]** Eq. (20.1) with [[Darcy friction $f_D$|hud:friction_factor]] and `friction.ts`.',
+      (cid) => ({ href: `#/theory/mock#${cid}`, title: 'Mock' })
+    );
     expect(html).toContain('cite-ts');
     expect(html).toContain('class="katex"');
     expect(html).toContain('<code>friction.ts</code>');
+    expect(html).toContain('data-popover-concept="hud:friction_factor"');
+    expect(html).toContain('class="theory-inline-concept"');
+  });
+
+  it('resolves same-document anchor links without clobbering hash routes', () => {
+    expect(resolveTheoryHref('pipe-flow/02-friction-and-moody-diagram', '#2-laminar-friction-exact-hagen-poiseuille-solution')).toEqual({
+      slug: 'pipe-flow/02-friction-and-moody-diagram',
+      anchor: '2-laminar-friction-exact-hagen-poiseuille-solution'
+    });
   });
 });
 
 describe('Concept Registry & Complete Pipe Flow UI Traceability', () => {
-  it('verifies every curated concept points to an existing doc and exact heading anchor', () => {
+  it('verifies every curated concept, inline [[label|id]] link, and related concept ID resolves cleanly', () => {
     const errors: string[] = [];
     for (const [id, concept] of Object.entries(THEORY_CONCEPTS)) {
       const doc = TheoryRepository.getDoc(concept.docSlug);
@@ -112,8 +150,32 @@ describe('Concept Registry & Complete Pipe Flow UI Traceability', () => {
           errors.push(`Concept "${id}" anchor "${concept.anchor}" not in "${concept.docSlug}" (have: ${headingSlugs.join(', ')})`);
         }
       }
+      // Every [[label|targetId]] embedded in summary must point to a real concept
+      const inlineMatches = concept.summary.matchAll(/\[\[[^|\]]+\|([^\]]+)\]\]/g);
+      let inlineCount = 0;
+      for (const m of inlineMatches) {
+        inlineCount++;
+        const targetId = m[1].trim();
+        if (!THEORY_CONCEPTS[targetId]) {
+          errors.push(`Concept "${id}" inline link targets unknown concept "${targetId}"`);
+        }
+      }
+      expect(inlineCount, `Concept "${id}" should link to at least one related concept in its explanation`).toBeGreaterThan(0);
+
+      // Every related[] entry must point to a real concept
+      for (const relId of concept.related ?? []) {
+        if (!THEORY_CONCEPTS[relId]) {
+          errors.push(`Concept "${id}" related list targets unknown concept "${relId}"`);
+        }
+      }
     }
     expect(errors).toEqual([]);
+
+    // Target lookup & connected-concept graph helpers work
+    expect(findConceptByTarget('pipe-flow/05-centrifugal-pumps-and-npsh', '5-net-positive-suction-head-npsh-and-cavitation')?.id).toBe(
+      'kpi:npsh'
+    );
+    expect(getConnectedConceptsForDoc('pipe-flow/05-centrifugal-pumps-and-npsh').length).toBeGreaterThan(3);
   });
 
   it('covers 100% of PipeUnit parameters, categories, properties, KPIs, and warnings', () => {

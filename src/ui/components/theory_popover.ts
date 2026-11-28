@@ -1,9 +1,14 @@
-import { getTheoryConcept, PRESET_LABELS } from '../../core/theory/concepts';
+import {
+  conceptHref,
+  findConceptByTarget,
+  getTheoryConcept,
+  PRESET_LABELS
+} from '../../core/theory/concepts';
 import { escapeHtml, renderInlineRichText, renderLatex } from '../../core/theory/markdown_parser';
 import { TheoryRepository } from '../../core/theory/repository';
 
 const OPEN_DELAY_MS = 260;
-const CLOSE_DELAY_MS = 220;
+const CLOSE_DELAY_MS = 240;
 const VIEWPORT_PAD = 12;
 
 export interface TheoryPopoverCallbacks {
@@ -12,6 +17,7 @@ export interface TheoryPopoverCallbacks {
 }
 
 interface ResolvedPreview {
+  conceptId?: string;
   eyebrow: string;
   title: string;
   equation?: string;
@@ -21,14 +27,18 @@ interface ResolvedPreview {
   anchor?: string;
   docTitle: string;
   presetId?: string;
+  related?: string[];
 }
 
 /**
  * Wikipedia-style hover preview controller for every technical term, control, KPI, chart,
- * diagnostic, and theory cross-link in Visualcheme.
+ * diagnostic, and cross-link in Visualcheme.
  *
- * Uses event delegation on `document` so dynamic 60 FPS re-renders of HUD/controls never
- * leak listeners or leave orphaned popovers.
+ * Supports:
+ * - Curated UI concepts (`data-theory-concept`) with equations, detailed explanations,
+ *   inline `[[label|conceptId]]` hyperlinks to other concepts, and related concept chips.
+ * - Section-aware cross-links inside theory pages (`data-theory-slug` + `data-theory-anchor`)
+ *   that preview the exact target section's equation & explanation automatically.
  */
 export class TheoryPopover {
   private el: HTMLElement;
@@ -94,9 +104,13 @@ export class TheoryPopover {
       if (e.key === 'Escape') this.hide();
     });
 
-    window.addEventListener('scroll', () => {
-      if (!this.el.hidden) this.hide();
-    }, true);
+    window.addEventListener(
+      'scroll',
+      () => {
+        if (!this.el.hidden) this.hide();
+      },
+      true
+    );
 
     window.addEventListener('resize', () => {
       if (!this.el.hidden) this.hide();
@@ -115,9 +129,23 @@ export class TheoryPopover {
         return;
       }
 
+      const inlineConceptLink = target.closest<HTMLAnchorElement>('[data-popover-concept]');
+      if (inlineConceptLink && inlineConceptLink.dataset.popoverConcept) {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+          this.hide();
+          return;
+        }
+        e.preventDefault();
+        const concept = getTheoryConcept(inlineConceptLink.dataset.popoverConcept);
+        this.hide();
+        if (concept) {
+          this.callbacks.onNavigateTheory(concept.docSlug, concept.anchor);
+        }
+        return;
+      }
+
       const openLink = target.closest<HTMLAnchorElement>('[data-popover-open]');
       if (openLink && this.activePreview) {
-        // Allow Ctrl/Cmd/Shift-click to open in a new tab naturally
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
           this.hide();
           return;
@@ -147,6 +175,7 @@ export class TheoryPopover {
       if (!concept) return null;
       const doc = TheoryRepository.getDoc(concept.docSlug);
       return {
+        conceptId: concept.id,
         eyebrow: concept.eyebrow,
         title: concept.title,
         equation: concept.equation,
@@ -155,7 +184,8 @@ export class TheoryPopover {
         docSlug: concept.docSlug,
         anchor: concept.anchor,
         docTitle: doc?.shortTitle ?? doc?.title ?? concept.docSlug,
-        presetId: concept.presetId
+        presetId: concept.presetId,
+        related: concept.related
       };
     }
 
@@ -164,10 +194,45 @@ export class TheoryPopover {
       const doc = TheoryRepository.getDoc(slug);
       if (!doc) return null;
       const anchor = trigger.dataset.theoryAnchor;
-      const matchedHeading = anchor ? doc.headings.find((h) => h.slug === anchor) : undefined;
+
+      // Prefer curated concept when a cross-link targets a concept's exact section
+      if (anchor) {
+        const matchedConcept = findConceptByTarget(doc.slug, anchor);
+        if (matchedConcept) {
+          return {
+            conceptId: matchedConcept.id,
+            eyebrow: matchedConcept.eyebrow,
+            title: matchedConcept.title,
+            equation: matchedConcept.equation,
+            summary: matchedConcept.summary,
+            citation: matchedConcept.citation,
+            docSlug: matchedConcept.docSlug,
+            anchor: matchedConcept.anchor,
+            docTitle: doc.shortTitle,
+            presetId: matchedConcept.presetId,
+            related: matchedConcept.related
+          };
+        }
+
+        // Otherwise use the automatically extracted section excerpt & display equation
+        const sec = doc.sections[anchor];
+        if (sec) {
+          return {
+            eyebrow: `${doc.sectionLabel} · ${doc.shortTitle}`,
+            title: sec.title,
+            equation: sec.equation,
+            summary: sec.excerpt || doc.excerpt || doc.title,
+            citation: doc.frontmatter.references[0],
+            docSlug: doc.slug,
+            anchor,
+            docTitle: doc.shortTitle
+          };
+        }
+      }
+
       return {
         eyebrow: doc.sectionLabel,
-        title: matchedHeading ? matchedHeading.text : doc.title,
+        title: doc.title,
         equation: doc.leadEquation,
         summary: doc.excerpt || doc.title,
         citation: doc.frontmatter.references[0],
@@ -237,13 +302,40 @@ export class TheoryPopover {
         ? `<button type="button" class="theory-popover-preset" data-popover-preset="${escapeHtml(preview.presetId)}">Load preset</button>`
         : '';
 
+    const resolveConcept = (cid: string) => {
+      const c = getTheoryConcept(cid);
+      if (!c) return undefined;
+      return { href: conceptHref(cid), title: c.title };
+    };
+
+    const summaryHtml = renderInlineRichText(preview.summary, resolveConcept);
+
+    const relatedItems = (preview.related ?? [])
+      .filter((rid) => rid !== preview.conceptId)
+      .map((rid) => getTheoryConcept(rid))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c));
+
+    const relatedHtml =
+      relatedItems.length > 0
+        ? `<div class="theory-popover-related">
+             <span class="theory-popover-related-label">Connected:</span>
+             ${relatedItems
+               .map(
+                 (rc) =>
+                   `<a href="${escapeHtml(conceptHref(rc.id))}" class="theory-popover-rel-chip" data-popover-concept="${escapeHtml(rc.id)}">${renderInlineRichText(rc.title.replace(/\s*\([^)]*\)$/, ''))}</a>`
+               )
+               .join('')}
+           </div>`
+        : '';
+
     this.el.innerHTML = `
       <div class="theory-popover-eyebrow">${escapeHtml(preview.eyebrow)}</div>
       <div class="theory-popover-title">
         <a href="${escapeHtml(href)}" data-popover-open="true">${renderInlineRichText(preview.title)}</a>
       </div>
       ${eqHtml}
-      <p class="theory-popover-summary">${renderInlineRichText(preview.summary)}</p>
+      <p class="theory-popover-summary">${summaryHtml}</p>
+      ${relatedHtml}
       ${citeHtml}
       <div class="theory-popover-footer">
         <a href="${escapeHtml(href)}" class="theory-popover-read" data-popover-open="true">
@@ -265,7 +357,6 @@ export class TheoryPopover {
     const vh = window.innerHeight;
     const gap = 10;
 
-    // Prefer below unless tight on space at bottom
     const spaceBelow = vh - rect.bottom - VIEWPORT_PAD;
     const spaceAbove = rect.top - VIEWPORT_PAD;
     const placeAbove = spaceBelow < popRect.height + gap && spaceAbove > spaceBelow;

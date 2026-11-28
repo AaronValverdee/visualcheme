@@ -25,12 +25,12 @@ references:
 
 ## 1. Role in the Visualization Page
 
-Every hydraulic and thermal calculation in Visualcheme relies on **temperature-dependent, pure-component liquid properties** evaluated locally along the equipment — never fixed room-temperature textbook constants:
+Every hydraulic and thermal calculation in Visualcheme relies on **temperature-dependent, pure-component liquid properties** evaluated locally along the equipment — never fixed room-temperature textbook constants. Because [momentum and enthalpy balances](02-conservation-and-second-law.md#2-governing-continuous-differential-equations-straight-pipe) are coupled along the conduit, local temperature shifts continuously alter liquid density $\rho(T)$, viscosity $\mu(T)$, heat capacity $c_p(T)$, and saturation vapor pressure $P^{\text{sat}}(T)$:
 
 - **Top Header Badge**: `DECHEMA / DIPPR Core` reflects the underlying pure-component database (`compounds.json`, 431 species extracted from ChemSep / DIPPR® 801) and binary VLE databases (`binary_nrtl.json` from DECHEMA, `binary_pr.json` for Peng–Robinson $k_{ij}$, prepared for future separation units).
 - **Working Fluid Selector** (`fluid`): Exposes 6 benchmark liquids spanning polar hydrogen-bonded (`Water`, `Ethanol`, `Ethylene glycol`), volatile ketone (`Acetone`), and non-polar aromatics (`Benzene`, `Toluene`).
-- **Bulk & Transport HUD + Spatial Heatmap**: Displays local density $\rho(T)$ and dynamic viscosity $\mu(T)$ (with inlet $\to$ outlet arrows whenever thermal gradients alter a property by $>0.5\%$).
-- **Model Validity Warnings**: Flags whenever local temperature $T$ leaves a correlation's regressed experimental window $[T_{\min}, T_{\max}]$.
+- **Bulk & Transport HUD + Spatial Heatmap**: Displays local density $\rho(T)$ and dynamic viscosity $\mu(T)$ (with inlet $\to$ outlet arrows whenever thermal gradients alter a property by $>0.5\%$), which directly drive the local [Reynolds number](../pipe-flow/01-flow-regimes-and-velocity-profiles.md#2-the-reynolds-number-re) and [Darcy friction factor](../pipe-flow/02-friction-and-moody-diagram.md#1-the-darcy-weisbach-equation-and-friction-factor-conventions).
+- **Model Validity Warnings**: Flags whenever local temperature $T$ leaves a correlation's regressed experimental window $[T_{\min}, T_{\max}]$, drops below freezing $T_f$, or causes local static pressure to fall below $P^{\text{sat}}(T)$ ([flashing & cavitation](../pipe-flow/06-validity-phase-change-and-presets.md#21-model-invalid-alerts-hard-physical-failures)).
 
 ### Textbook Grounding
 
@@ -41,9 +41,16 @@ Every hydraulic and thermal calculation in Visualcheme relies on **temperature-d
 
 ## 2. The Local Liquid State Vector
 
-At every Runge–Kutta stage along the pipe, `PropertyService.getLiquidState(compound, T)` evaluates a 6-property SI state vector at local absolute temperature $T$ (K):
+At every [4th-order Runge–Kutta (RK4)](../pipe-flow/06-validity-phase-change-and-presets.md#32-classical-4th-order-runge-kutta-rk4-with-point-jumps) sub-stage along the pipe, `PropertyService.getLiquidState(compound, T)` evaluates a 6-property SI state vector at local absolute temperature $T$ (K):
 
 $$\vec{\Phi}_L(T) = \Big[\, \rho(T),\; \mu(T),\; c_p(T),\; k(T),\; P^{\text{sat}}(T),\; \beta(T) \,\Big]$$
+
+Each entry plays a distinct physical role in the pipe equations:
+- **$\rho(T)$** sets fluid inertia ($\frac{1}{2}\rho v^2$), [hydrostatic elevation pressure](../pipe-flow/04-grade-lines-and-elevation.md#1-the-core-pedagogical-distinction-pressure-drop-ne-head-loss) ($\rho g \Delta z$), and [continuity velocity adjustment](02-conservation-and-second-law.md#21-conservation-of-mass-continuity) ($v = \dot{m}/(\rho A)$).
+- **$\mu(T)$** governs viscous momentum diffusion, directly controlling [Reynolds number $\mathrm{Re}(x) = 4\dot{m}/(\pi D\mu)$](../pipe-flow/01-flow-regimes-and-velocity-profiles.md#2-the-reynolds-number-re), [laminar/turbulent regime](../pipe-flow/01-flow-regimes-and-velocity-profiles.md#3-flow-regime-classification-and-threshold-contrast), [entrance length](../pipe-flow/01-flow-regimes-and-velocity-profiles.md#5-hydrodynamic-entrance-length-le), and [friction factor $f$](../pipe-flow/02-friction-and-moody-diagram.md#2-laminar-friction-exact-hagen-poiseuille-solution).
+- **$c_p(T)$** determines thermal inertia — how strongly [ambient heat loss, viscous dissipation, throttling, and pump inefficiency](02-conservation-and-second-law.md#24-steady-flow-first-law-and-liquid-enthalpy-identity) change fluid temperature. Water's unusually high $c_p \approx 4.18\text{ kJ/(kg}\cdot\text{K)}$ buffers temperature changes more than twice as strongly as hydrocarbons like toluene ($1.71\text{ kJ/(kg}\cdot\text{K)}$).
+- **$P^{\text{sat}}(T)$** defines the boiling/flashing pressure ceiling used for [post-valve flashing](../pipe-flow/06-validity-phase-change-and-presets.md#21-model-invalid-alerts-hard-physical-failures) and [pump $NPSH_a$](../pipe-flow/05-centrifugal-pumps-and-npsh.md#52-npsha-governing-equation).
+- **$\beta(T)$** controls the reversible pressure–temperature coupling in [liquid throttling and pumping](02-conservation-and-second-law.md#4-point-discontinuities-jumps-at-fittings-valves-vessels-and-pumps).
 
 | Property | Symbol | SI Unit (UI Unit) | Primary Correlation in `compounds.json` | Fallback Model (if missing) |
 | :--- | :---: | :--- | :--- | :--- |
@@ -88,8 +95,8 @@ Used in `compounds.json` for **liquid isobaric heat capacity $c_p(T)$** and **li
 
 $$Y(T) = \exp\!\left(A + \frac{B}{T} + C \ln T + D T^E\right)$$
 
-- For **vapor pressure** $P^{\text{sat}}(T)$ ($\text{Pa}$): generalizes the Clausius–Clapeyron / Kirchhoff relation (where $B \propto -\Delta H_{\text{vap}}/R$ and $C \ln T$ captures $\Delta c_p/R$).
-- For **liquid dynamic viscosity** $\mu(T)$ ($\text{Pa}\cdot\text{s}$): generalizes Andrade's exponential activation-energy law $\mu \propto \exp(E_a / R T)$. Liquid viscosity decreases strongly with rising temperature — especially for hydrogen-bonded polyols like **ethylene glycol**, where $\mu$ drops from $21.1\text{ cP}$ at $20\,^\circ\text{C}$ to $16.1\text{ cP}$ at $25\,^\circ\text{C}$ and $\sim 3.1\text{ cP}$ at $80\,^\circ\text{C}$.
+- For **vapor pressure** $P^{\text{sat}}(T)$ ($\text{Pa}$): generalizes the Clausius–Clapeyron / Kirchhoff relation ($d\ln P^{\text{sat}}/dT = \Delta H_{\text{vap}}/(R T^2)$), where $B < 0$ scales with $-\Delta H_{\text{vap}}/R$ and $C \ln T$ captures the heat-capacity difference $\Delta c_p/R$ between vapor and liquid. Because $P^{\text{sat}}$ rises **exponentially** with temperature, warming water from $25\,^\circ\text{C}$ ($3.17\text{ kPa}$) to $70\,^\circ\text{C}$ ($31.2\text{ kPa}$) multiplies vapor pressure nearly **$10\times$**, slashing available [pump suction headroom ($NPSH_a$)](../pipe-flow/05-centrifugal-pumps-and-npsh.md#52-npsha-governing-equation) by almost $3\text{ m}$ of head!
+- For **liquid dynamic viscosity** $\mu(T)$ ($\text{Pa}\cdot\text{s}$): generalizes Andrade's molecular activation-energy law $\mu \propto \exp(E_a / R T)$. Unlike gases (whose viscosity *rises* with $T$ due to faster molecular collisions), **liquid viscosity drops sharply with rising temperature** because thermal energy helps molecules overcome intermolecular attraction cages. For hydrogen-bonded polyols like **ethylene glycol**, $\mu$ plunges from $21.1\text{ cP}$ at $20\,^\circ\text{C}$ to $16.1\text{ cP}$ at $25\,^\circ\text{C}$ and $\sim 3.1\text{ cP}$ at $80\,^\circ\text{C}$ — a $7\times$ change that can shift a pipeline straight from [turbulent to laminar flow](../pipe-flow/01-flow-regimes-and-velocity-profiles.md#3-flow-regime-classification-and-threshold-contrast) as it cools!
 
 ### 3.5 DIPPR 102 (Vapor Viscosity) — **[EXT]**
 
@@ -113,7 +120,7 @@ Used in `compounds.json` for **Water's liquid molar density** (because water's d
 
 ### 3.8 Isobaric Thermal Expansivity ($\beta$)
 
-Defined thermodynamically as:
+Defined thermodynamically as the fractional increase in specific volume $v = 1/\rho$ per Kelvin of heating at constant pressure:
 
 $$\beta \equiv -\frac{1}{\rho}\left(\frac{\partial \rho}{\partial T}\right)_P = \frac{1}{v}\left(\frac{\partial v}{\partial T}\right)_P$$
 
@@ -121,7 +128,9 @@ Visualcheme evaluates $\beta(T)$ by **second-order central finite difference** o
 
 $$\beta(T) \approx -\frac{\rho(T + \Delta T) - \rho(T - \Delta T)}{2\,\Delta T\,\rho(T)}$$
 
-This property is essential to the **non-isothermal liquid energy balance** (see [Conservation Laws & Second-Law Context](02-conservation-and-second-law.md)): the dimensionless product $\beta T$ determines how much of a pressure drop converts into internal energy vs. reversible $P\,dv$ work during throttling and pumping. For water at $25\,^\circ\text{C}$, $\beta \approx 2.6\times 10^{-4}\text{ K}^{-1}$ ($\beta T \approx 0.077$), whereas for organic solvents like acetone or benzene, $\beta T \approx 0.30\text{–}0.43$!
+This property is essential to the [non-isothermal liquid energy balance](02-conservation-and-second-law.md#24-steady-flow-first-law-and-liquid-enthalpy-identity) and [discrete valve & pump temperature jumps](02-conservation-and-second-law.md#4-point-discontinuities-jumps-at-fittings-valves-vessels-and-pumps): the dimensionless product $\beta T$ governs the thermodynamic identity $dh = c_p\,dT + (1 - \beta T)\,dP/\rho$.
+- For an **ideal gas**, $v = RT/P \implies \beta = 1/T \implies \beta T = 1$, so $(1 - \beta T) = 0$ and enthalpy depends only on $T$ (zero Joule–Thomson effect).
+- For **normal subcritical liquids**, $\beta T \ll 1$, so $(1 - \beta T) > 0$: throttling pressure down **warms** the liquid! For water at $25\,^\circ\text{C}$, $\beta \approx 2.6\times 10^{-4}\text{ K}^{-1}$ ($\beta T \approx 0.077$, so $92\%$ of $\Delta P/\rho$ warms the fluid), whereas for organic solvents like acetone or benzene, $\beta T \approx 0.30\text{–}0.43$ (meaning $30\text{–}43\%$ of pressure energy goes into intermolecular expansion work rather than temperature rise!).
 
 ---
 

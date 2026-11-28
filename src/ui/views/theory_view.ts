@@ -1,5 +1,5 @@
-import { PRESET_LABELS } from '../../core/theory/concepts';
-import { escapeHtml, renderInlineRichText, renderLatex } from '../../core/theory/markdown_parser';
+import { conceptHref, getConnectedConceptsForDoc, PRESET_LABELS } from '../../core/theory/concepts';
+import { escapeHtml, renderInlineRichText, renderLatex, truncateMathSafe } from '../../core/theory/markdown_parser';
 import { TheoryRepository } from '../../core/theory/repository';
 import { TheoryDoc } from '../../core/theory/types';
 import { buildTheoryHash } from '../router';
@@ -349,9 +349,34 @@ export class TheoryView {
       }
     }
 
-    // 6. Right Rail Source & UI Metadata
+    // 6. Right Rail Connected Concepts, Source & UI Metadata
     const metaBlock = this.container.querySelector('#theory-meta-block');
     if (metaBlock) {
+      const connected = getConnectedConceptsForDoc(doc.slug, 8);
+      const connectedHtml =
+        connected.length > 0
+          ? `<div class="theory-rail-subblock">
+               <div class="theory-rail-title">Connected concepts</div>
+               <ul class="theory-connected-list">
+                 ${connected
+                   .map(
+                     (c) => `
+                     <li>
+                       <a href="${escapeHtml(conceptHref(c.id))}"
+                          class="theory-connected-link"
+                          data-theory-concept="${escapeHtml(c.id)}"
+                          data-theory-slug="${escapeHtml(c.docSlug)}"
+                          ${c.anchor ? `data-theory-anchor="${escapeHtml(c.anchor)}"` : ''}>
+                         <span class="theory-connected-title">${renderInlineRichText(c.title)}</span>
+                         <span class="theory-connected-eyebrow">${escapeHtml(c.eyebrow)}</span>
+                       </a>
+                     </li>`
+                   )
+                   .join('')}
+               </ul>
+             </div>`
+          : '';
+
       const codeHtml =
         doc.frontmatter.code_files.length > 0
           ? `<div class="theory-rail-subblock">
@@ -374,7 +399,7 @@ export class TheoryView {
              </div>`
           : '';
 
-      metaBlock.innerHTML = `${uiHtml}${codeHtml}`;
+      metaBlock.innerHTML = `${connectedHtml}${uiHtml}${codeHtml}`;
     }
 
     // 7. Sequential Prev / Next footer
@@ -507,26 +532,4 @@ function extractPresetIds(uiElements: string[]): string[] {
     }
   }
   return ids;
-}
-
-/** Truncate rich inline text without slicing through an open `$...$` LaTeX span. */
-function truncateMathSafe(text: string, maxLen: number): string {
-  if (text.length <= maxLen) return text;
-  let cut = maxLen;
-  let inMath = false;
-  let lastSafe = 0;
-  for (let i = 0; i < text.length && i <= maxLen + 25; i++) {
-    if (text[i] === '$' && text[i - 1] !== '\\') {
-      inMath = !inMath;
-    }
-    if (!inMath && i <= maxLen && /\s/.test(text[i])) {
-      lastSafe = i;
-    }
-    if (!inMath && i >= maxLen) {
-      cut = lastSafe > 40 ? lastSafe : i;
-      break;
-    }
-  }
-  const sliced = text.slice(0, cut).trimEnd().replace(/[,;:]$/, '');
-  return `${sliced}…`;
 }

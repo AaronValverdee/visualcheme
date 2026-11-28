@@ -917,7 +917,7 @@ a.brand-title {
 .theory-popover {
   position: fixed;
   z-index: 1000;
-  width: min(430px, calc(100vw - 24px));
+  width: min(465px, calc(100vw - 24px));
   background: #141b16;
   border: 1px solid rgba(228, 215, 161, 0.42);
   border-radius: 3px;
@@ -1020,9 +1020,9 @@ a.brand-title {
 
 .theory-popover-summary {
   font-size: 0.76rem;
-  line-height: 1.5;
+  line-height: 1.56;
   color: var(--text-muted);
-  margin-bottom: 0.45rem;
+  margin-bottom: 0.5rem;
 }
 
 .theory-popover-summary code {
@@ -1032,6 +1032,53 @@ a.brand-title {
   background: rgba(232, 226, 208, 0.08);
   padding: 0.04rem 0.24rem;
   border-radius: 2px;
+}
+
+.theory-inline-concept {
+  color: var(--accent-sky);
+  text-decoration: none;
+  border-bottom: 1px dotted rgba(228, 215, 161, 0.52);
+  transition: color 0.13s ease, border-color 0.13s ease;
+}
+
+.theory-inline-concept:hover {
+  color: #f6eed4;
+  border-bottom-style: solid;
+  border-bottom-color: var(--accent-sky);
+}
+
+.theory-popover-related {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.28rem 0.36rem;
+  margin-bottom: 0.5rem;
+}
+
+.theory-popover-related-label {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+  margin-right: 0.1rem;
+}
+
+.theory-popover-rel-chip {
+  font-size: 0.66rem;
+  color: var(--text-main);
+  text-decoration: none;
+  background: rgba(232, 226, 208, 0.05);
+  border: 1px solid rgba(232, 226, 208, 0.2);
+  border-radius: 2px;
+  padding: 0.08rem 0.36rem;
+  transition: border-color 0.13s ease, color 0.13s ease, background 0.13s ease;
+}
+
+.theory-popover-rel-chip:hover {
+  color: var(--accent-sky);
+  border-color: var(--accent-sky);
+  background: rgba(228, 215, 161, 0.09);
 }
 
 .theory-popover-cite {
@@ -1869,6 +1916,50 @@ a.brand-title {
 
 .theory-rail-subblock {
   margin-bottom: 1.15rem;
+}
+
+.theory-connected-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.theory-connected-link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.06rem;
+  text-decoration: none;
+  padding: 0.36rem 0.48rem;
+  background: rgba(20, 26, 22, 0.65);
+  border: 1px solid rgba(232, 226, 208, 0.16);
+  border-left: 2px solid rgba(228, 215, 161, 0.35);
+  border-radius: 2px;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.theory-connected-link:hover {
+  border-color: rgba(228, 215, 161, 0.5);
+  border-left-color: var(--accent-sky);
+  background: rgba(228, 215, 161, 0.07);
+}
+
+.theory-connected-title {
+  font-family: var(--font-serif);
+  font-size: 0.74rem;
+  line-height: 1.32;
+  color: var(--text-main);
+}
+
+.theory-connected-link:hover .theory-connected-title {
+  color: var(--accent-sky);
+}
+
+.theory-connected-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  color: var(--text-dim);
+  letter-spacing: 0.04em;
 }
 
 .theory-chip-cloud {

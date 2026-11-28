@@ -1,16 +1,19 @@
 import katex from 'katex';
 import { marked, Renderer } from 'marked';
-import { TheoryFrontmatter, TheoryHeading } from './types';
+import { TheoryFrontmatter, TheoryHeading, TheorySectionPreview } from './types';
 
 export interface ParsedTheoryMarkdown {
   frontmatter: TheoryFrontmatter;
   markdown: string;
   html: string;
   headings: TheoryHeading[];
+  sections: Record<string, TheorySectionPreview>;
   excerpt: string;
   leadEquation?: string;
   searchText: string;
 }
+
+export type InlineConceptResolver = (conceptId: string) => { href: string; title?: string } | undefined;
 
 /**
  * Render a LaTeX math string to HTML via KaTeX, never throwing on malformed input.
@@ -29,10 +32,36 @@ export function renderLatex(tex: string, displayMode = false): string {
 }
 
 /**
- * Render short inline text that may contain `$...$` LaTeX fragments and `**bold**` / `` `code` ``.
- * Used for hover-preview summaries and TOC labels.
+ * Render rich inline text that may contain `$...$` LaTeX fragments, `**bold**`, `` `code` ``,
+ * citation tags (`**[T&S]**`, `**[S&L]**`, `**[EXT]**`), and Wikipedia-style inline concept links
+ * written as `[[visible label|conceptId]]`.
  */
-export function renderInlineRichText(text: string): string {
+export function renderInlineRichText(text: string, resolveConcept?: InlineConceptResolver): string {
+  // First extract [[label|conceptId]] links so their inner label can itself contain `$...$` math.
+  const linkTokens: { label: string; conceptId: string }[] = [];
+  const withLinkPlaceholders = text.replace(/\[\[([^|\]]+)\|([^\]]+)\]\]/g, (_, label: string, conceptId: string) => {
+    const idx = linkTokens.push({ label: label.trim(), conceptId: conceptId.trim() }) - 1;
+    return `@@CONCEPT_LINK_${idx}@@`;
+  });
+
+  let html = renderInlineFragment(withLinkPlaceholders);
+
+  html = html.replace(/@@CONCEPT_LINK_(\d+)@@/g, (_, idx) => {
+    const item = linkTokens[Number(idx)];
+    if (!item) return '';
+    const innerHtml = renderInlineFragment(item.label);
+    const resolved = resolveConcept?.(item.conceptId);
+    if (!resolved) {
+      return `<span class="theory-inline-term">${innerHtml}</span>`;
+    }
+    const titleAttr = resolved.title ? ` title="Open theory: ${escapeHtml(resolved.title)}"` : '';
+    return `<a href="${escapeHtml(resolved.href)}" class="theory-inline-concept" data-popover-concept="${escapeHtml(item.conceptId)}"${titleAttr}>${innerHtml}</a>`;
+  });
+
+  return html;
+}
+
+function renderInlineFragment(text: string): string {
   const mathTokens: string[] = [];
   const protectedText = protectInlineMath(text, mathTokens);
   let html = escapeHtml(protectedText);
@@ -158,10 +187,22 @@ function stripQuotes(value: string): string {
 }
 
 /**
- * Resolve a relative `.md` link inside `docs/theory/` into a normalized doc slug and optional anchor.
+ * Resolve a relative `.md` link or same-document `#anchor` link inside `docs/theory/`
+ * into a normalized doc slug and optional anchor.
  */
 export function resolveTheoryHref(currentDocSlug: string, href: string): { slug: string; anchor?: string } | null {
-  if (!href || /^(https?:|mailto:|#)/i.test(href)) return null;
+  if (!href || /^(https?:|mailto:)/i.test(href)) return null;
+
+  // Same-document heading anchor (`#2-laminar-friction...`)
+  if (href.startsWith('#')) {
+    const rawAnchor = href.slice(1).trim();
+    if (!rawAnchor) return null;
+    return {
+      slug: currentDocSlug,
+      anchor: slugifyHeading(decodeURIComponent(rawAnchor))
+    };
+  }
+
   const [pathPart, hashPart] = href.split('#');
   if (!pathPart.endsWith('.md')) return null;
 
@@ -201,31 +242,24 @@ function extractMathSafe(markdown: string): ExtractedMath {
   const displayBlocks: string[] = [];
   const inlineBlocks: string[] = [];
 
-  // Step 1: Split out fenced code blocks (```...```) so we never touch them.
   const segments = markdown.split(/(```[\s\S]*?```)/g);
 
   const processed = segments.map((seg, segIdx) => {
-    if (segIdx % 2 === 1) return seg; // Inside fenced code block
+    if (segIdx % 2 === 1) return seg;
 
-    // Step 2: Temporarily shield inline code (`...`)
     const codeSpans: string[] = [];
     let s = seg.replace(/`[^`\n]+`/g, (m) => {
       const idx = codeSpans.push(m) - 1;
       return `@@CODE_SPAN_${idx}@@`;
     });
 
-    // Step 3: Extract display math $$...$$ (supports multiline & blockquote-prefixed lines)
     s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_, inner: string) => {
-      // Strip leading `> ` inside multiline display math if nested in a blockquote
       const cleanedTex = inner.replace(/^\s*>\s?/gm, '').trim();
       const idx = displayBlocks.push(cleanedTex) - 1;
       return `@@KATEX_DISPLAY_${idx}@@`;
     });
 
-    // Step 4: Extract inline math $...$
     s = protectInlineMath(s, inlineBlocks, '@@KATEX_INLINE_');
-
-    // Restore inline code spans
     s = s.replace(/@@CODE_SPAN_(\d+)@@/g, (_, idx) => codeSpans[Number(idx)] ?? '');
     return s;
   });
@@ -256,7 +290,6 @@ function protectInlineMath(input: string, store: string[], prefix = '@@INLINE_MA
           continue;
         }
         if (input[j] === '$' && input[j - 1] !== ' ' && input[j - 1] !== '\t') {
-          // Ensure closing `$` is not immediately followed by a digit (currency guard)
           const next = input[j + 1];
           if (!next || !/[0-9]/.test(next)) {
             found = j;
@@ -313,11 +346,32 @@ function transformCallouts(html: string): string {
   );
 }
 
+/** Truncate rich inline text without slicing through an open `$...$` LaTeX span. */
+export function truncateMathSafe(text: string, maxLen: number): string {
+  if (text.length <= maxLen) return text;
+  let cut = maxLen;
+  let inMath = false;
+  let lastSafe = 0;
+  for (let i = 0; i < text.length && i <= maxLen + 35; i++) {
+    if (text[i] === '$' && text[i - 1] !== '\\') {
+      inMath = !inMath;
+    }
+    if (!inMath && i <= maxLen && /\s/.test(text[i])) {
+      lastSafe = i;
+    }
+    if (!inMath && i >= maxLen) {
+      cut = lastSafe > 40 ? lastSafe : i;
+      break;
+    }
+  }
+  const sliced = text.slice(0, cut).trimEnd().replace(/[,;:]$/, '');
+  return `${sliced}…`;
+}
+
 /**
- * Extract a concise plain-text lead paragraph (first substantive non-heading, non-table paragraph)
- * for Wikipedia-style cross-link previews and search snippets.
+ * Extract a concise prose excerpt (preserving `$...$` math and `**[T&S]**` tags) from a markdown slice.
  */
-function extractExcerpt(markdown: string): string {
+function extractExcerpt(markdown: string, maxLen = 300): string {
   const blocks = markdown.split(/\n{2,}/);
   for (const rawBlock of blocks) {
     const b = rawBlock.trim();
@@ -328,6 +382,7 @@ function extractExcerpt(markdown: string): string {
     if (b.startsWith('> [!')) continue;
     const cleaned = b
       .replace(/^>\s*/gm, '')
+      .replace(/^[-*]\s+/gm, '')
       .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
       .replace(/\*\*\[(T&S|S&L|EXT)\]\*\*/g, '@@CITE_$1@@')
       .replace(/\*\*([^*]+)\*\*/g, '$1')
@@ -336,11 +391,62 @@ function extractExcerpt(markdown: string): string {
       .replace(/`([^`]+)`/g, '$1')
       .replace(/\s+/g, ' ')
       .trim();
-    if (cleaned.length >= 35) {
-      return cleaned.length > 260 ? `${cleaned.slice(0, 257).trimEnd()}…` : cleaned;
+    if (cleaned.length >= 30) {
+      return truncateMathSafe(cleaned, maxLen);
     }
   }
   return '';
+}
+
+/**
+ * Extract per-section previews (excerpt + first display equation) aligned 1-to-1 with `headings`.
+ */
+function extractSections(body: string, headings: TheoryHeading[]): Record<string, TheorySectionPreview> {
+  const sections: Record<string, TheorySectionPreview> = {};
+  const lines = body.split('\n');
+  let inFence = false;
+
+  const headingPositions: { lineIdx: number; level: number }[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (trimmed.startsWith('```')) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const m = trimmed.match(/^(#{2,3})\s+(.+)$/);
+    if (m) {
+      headingPositions.push({ lineIdx: i, level: m[1].length });
+    }
+  }
+
+  for (let k = 0; k < Math.min(headings.length, headingPositions.length); k++) {
+    const h = headings[k];
+    const startLine = headingPositions[k].lineIdx + 1;
+    // Slice through next heading of equal or higher level (or end of doc)
+    let endLine = lines.length;
+    for (let j = k + 1; j < headingPositions.length; j++) {
+      if (headingPositions[j].level <= headingPositions[k].level) {
+        endLine = headingPositions[j].lineIdx;
+        break;
+      }
+    }
+    const sectionMd = lines.slice(startLine, endLine).join('\n');
+    const eqMatch = sectionMd.match(/\$\$([\s\S]+?)\$\$/);
+    const equation = eqMatch
+      ? eqMatch[1].replace(/^\s*>\s?/gm, '').trim()
+      : undefined;
+    const excerpt = extractExcerpt(sectionMd, 320);
+    sections[h.slug] = {
+      slug: h.slug,
+      level: h.level,
+      title: h.text,
+      excerpt,
+      equation: equation && equation.length <= 240 ? equation : undefined
+    };
+  }
+
+  return sections;
 }
 
 function buildSearchText(title: string, frontmatter: TheoryFrontmatter, markdown: string): string {
@@ -362,7 +468,7 @@ function buildSearchText(title: string, frontmatter: TheoryFrontmatter, markdown
 }
 
 /**
- * Parse and render a full theory markdown document from `docs/theory/` into HTML + TOC + metadata.
+ * Parse and render a full theory markdown document from `docs/theory/` into HTML + TOC + section previews.
  */
 export function parseTheoryDocument(docSlug: string, rawMarkdown: string): ParsedTheoryMarkdown {
   const { frontmatter, body } = parseFrontmatter(rawMarkdown);
@@ -380,7 +486,6 @@ export function parseTheoryDocument(docSlug: string, rawMarkdown: string): Parse
 
   renderer.heading = function ({ tokens, depth }) {
     const renderedInner = this.parser.parseInline(tokens);
-    // Recover clean raw text with inline math intact for TOC display and stable slug generation
     const rawWithMath = decodeHtmlEntities(restoreInlineRaw(renderedInner.replace(/<[^>]+>/g, '')));
     const baseSlug = slugifyHeading(rawWithMath);
     const count = usedSlugs.get(baseSlug) ?? 0;
@@ -396,7 +501,6 @@ export function parseTheoryDocument(docSlug: string, rawMarkdown: string): Parse
     }
 
     if (depth === 1) {
-      // Document header renders the title separately; suppress duplicate raw H1 inside article body.
       return '';
     }
 
@@ -431,7 +535,6 @@ export function parseTheoryDocument(docSlug: string, rawMarkdown: string): Parse
   html = transformCallouts(html);
   html = applyCitationBadges(html);
 
-  // Restore display math blocks; unwrap `<p>` when a paragraph holds solely a display equation.
   html = html.replace(/<p>\s*@@KATEX_DISPLAY_(\d+)@@\s*<\/p>/g, (_, idx) => {
     const tex = displayBlocks[Number(idx)] ?? '';
     return `<div class="theory-math-display">${renderLatex(tex, true)}</div>\n`;
@@ -441,13 +544,13 @@ export function parseTheoryDocument(docSlug: string, rawMarkdown: string): Parse
     return `<div class="theory-math-display">${renderLatex(tex, true)}</div>`;
   });
 
-  // Restore inline math spans
   html = html.replace(/@@KATEX_INLINE_(\d+)@@/g, (_, idx) => {
     const tex = inlineBlocks[Number(idx)] ?? '';
     return `<span class="theory-math-inline">${renderLatex(tex, false)}</span>`;
   });
 
-  const excerpt = extractExcerpt(body);
+  const sections = extractSections(body, headings);
+  const excerpt = extractExcerpt(body, 280);
   const leadEquation = displayBlocks.find((eq) => eq.length <= 220) ?? displayBlocks[0];
   const title = frontmatter.title || docSlug;
   const searchText = buildSearchText(title, frontmatter, body);
@@ -457,6 +560,7 @@ export function parseTheoryDocument(docSlug: string, rawMarkdown: string): Parse
     markdown: body,
     html,
     headings,
+    sections,
     excerpt,
     leadEquation,
     searchText

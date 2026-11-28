@@ -98,6 +98,7 @@ export class TheoryRepository {
         markdown: parsed.markdown,
         html: parsed.html,
         headings: parsed.headings,
+        sections: parsed.sections,
         searchText: parsed.searchText,
         order
       };

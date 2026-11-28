@@ -30,11 +30,15 @@ references:
 
 ## 1. The Darcy–Weisbach Equation & Friction-Factor Conventions
 
-For steady, incompressible, fully developed flow in a straight circular pipe of internal diameter $D$ and length $L$, frictional pressure drop $\Delta P_f$ and frictional head loss $h_f$ are given by the **Darcy–Weisbach equation**:
+For steady, incompressible, fully developed flow in a straight circular pipe of internal diameter $D$ and length $L$, frictional pressure drop $\Delta P_f$ and [irreversible frictional head loss $h_f$](04-grade-lines-and-elevation.md#1-the-core-pedagogical-distinction-pressure-drop-ne-head-loss) are given by the **Darcy–Weisbach equation** (the straight-pipe resistance term inside the [axial momentum balance](../fundamentals/02-conservation-and-second-law.md#22-axial-momentum-balance-mechanical-energy-differential)):
 
 $$\Delta P_f = f\,\left(\frac{L}{D}\right)\left(\frac{\rho v^2}{2}\right), \qquad h_f = \frac{\Delta P_f}{\rho g} = f\,\left(\frac{L}{D}\right)\left(\frac{v^2}{2g}\right)$$
 
-where $f \equiv f_D = 8\tau_w / (\rho v^2)$ is the **Darcy (Moody) friction factor** used throughout Visualcheme (`friction.ts`, Bulk HUD `f`, and the Moody Chart vertical axis).
+where $f \equiv f_D = 8\tau_w / (\rho v^2)$ is the **Darcy (Moody) friction factor** used throughout Visualcheme (`friction.ts`, Bulk HUD `f`, and the [Moody Chart](#6-anatomy-of-visualchemes-moody-chart-diagram-chart-wrapper)). Because $v = 4Q/(\pi D^2)$, substituting $v$ at fixed volumetric flow $Q$ reveals one of piping engineering's most dramatic scaling laws:
+
+$$\Delta P_f = \frac{8\,f\,L\,\rho\,Q^2}{\pi^2 D^5} \propto \frac{1}{D^5}$$
+
+Halving pipe diameter $D$ at constant flow multiplies frictional pressure drop (and required [pumping power](05-centrifugal-pumps-and-npsh.md#6-design-velocity-guidelines-and-economic-pipe-sizing)) by roughly **$32\times$**! See [Master Nomenclature](../nomenclature.md#11-the-friction-factor-triad-factor-of-4-and-factor-of-8) for the full derivation of the factor-of-4 and factor-of-8 friction factor conventions.
 
 ### Textbook Convention Contrast (**Critical!**)
 
@@ -52,12 +56,14 @@ where $f \equiv f_D = 8\tau_w / (\rho v^2)$ is the **Darcy (Moody) friction fact
 
 ## 2. Laminar Friction: Exact Hagen–Poiseuille Solution
 
-For $\mathrm{Re} < 2300$, integrating the parabolic velocity profile relates wall shear stress directly to viscosity $\mu$ with **zero dependence on pipe roughness $\varepsilon/D$** (**[S&L]** Ch. 24.1, p. 650):
+For [laminar flow ($\mathrm{Re} < 2300$)](01-flow-regimes-and-velocity-profiles.md#3-flow-regime-classification-and-threshold-contrast), integrating the [parabolic Hagen–Poiseuille velocity profile](01-flow-regimes-and-velocity-profiles.md#41-laminar-regime-exact-hagen-poiseuille-parabola) relates wall shear stress $\tau_w = 8\mu v/D$ directly to [dynamic viscosity $\mu$](../fundamentals/01-thermophysical-properties.md#34-dippr-101-vapor-pressure-and-liquid-viscosity-ext) with **zero dependence on [pipe roughness $\varepsilon/D$](#5-pipe-surface-roughness-epsilon-and-relative-roughness-epsilon-d)** (**[S&L]** Ch. 24.1, p. 650):
 
 $$\Delta P_f = \frac{32\,\mu\,L\,v}{D^2} = \left(\frac{64}{\mathrm{Re}}\right)\left(\frac{L}{D}\right)\left(\frac{\rho v^2}{2}\right) \implies \boxed{f_D = \frac{64}{\mathrm{Re}}}$$
 
 (Equivalently $C_f = 16/\mathrm{Re}$ in Fanning notation, or $f_{\text{T\&S}} = 8/\mathrm{Re}$ on **[T&S]** Fig. 20.5.)
+- Notice the physical contrast with turbulent flow: in laminar flow, $\Delta P_f \propto \mu\,v / D^2$ (or $\propto \mu\,Q / D^4$) is **strictly linear in velocity $v$** and completely independent of fluid density $\rho$! In turbulent flow, $\Delta P_f \propto \rho v^2 / D$ grows **quadratically** with velocity.
 - On the log–log Moody diagram, $\log_{10} f_D = \log_{10}(64) - \log_{10}\mathrm{Re}$ forms a straight line of slope $-1$.
+- Note that inside the [laminar entrance region $L_e = 0.05\,\mathrm{Re}\,D$](01-flow-regimes-and-velocity-profiles.md#5-hydrodynamic-entrance-length-le), developing boundary layers produce higher wall shear than $64/\mathrm{Re}$.
 - Verified directly in `tests/pipe_unit.test.ts` on the **Laminar Glycol** preset ($\mathrm{Re} \approx 330$, $f = 64/330 \approx 0.194$).
 
 ---
@@ -110,16 +116,16 @@ For completeness and contrast, the two design textbooks also provide two special
 
 ## 4. Transition Zone Bridging ($2300 \le \mathrm{Re} < 4000$)
 
-Because flow in $[2300, 4000)$ alternates unpredictably between laminar and turbulent slugs, no exact deterministic $f$ exists.
+Because flow in the [transitional regime ($2300 \le \mathrm{Re} < 4000$)](01-flow-regimes-and-velocity-profiles.md#3-flow-regime-classification-and-threshold-contrast) alternates unpredictably between laminar puffs and turbulent slugs, no exact deterministic $f$ exists.
 - For **Colebrook–White** and **Swamee–Jain**, Visualcheme avoids an artificial jump discontinuity by bridging $\mathrm{Re}_1 = 2300$ ($f_{\text{lam}} = 64/2300 = 0.02783$) to $\mathrm{Re}_2 = 4000$ ($f_{\text{turb}}(4000, \varepsilon/D)$) linearly in **log–log coordinates** (`friction.ts`, lines 114–117):
   $$\ln f(\mathrm{Re}) = \ln f_{\text{lam}} + s\,\big(\ln f_{\text{turb}} - \ln f_{\text{lam}}\big), \qquad s = \frac{\ln(\mathrm{Re} / 2300)}{\ln(4000 / 2300)}$$
-- On the Moody chart (`moody_data.ts`), this interpolated bridge is explicitly drawn **dashed** so learners immediately see that $f$ is uncertain there, accompanied by a `Caution` warning.
+- On the [Moody chart](#6-anatomy-of-visualchemes-moody-chart-diagram-chart-wrapper) (`moody_data.ts`), this interpolated bridge is explicitly drawn **dashed** so learners immediately see that $f$ is uncertain there, accompanied by a [Caution warning](06-validity-phase-change-and-presets.md#22-caution-warnings-engineering-risk-or-model-strain).
 
 ---
 
 ## 5. Pipe Surface Roughness ($\varepsilon$) & Relative Roughness ($\varepsilon / D$)
 
-Turbulent friction depends on the dimensionless **relative roughness** $\varepsilon / D$ (written $e$ or $e/d$ in **[T&S]** p. 1214).
+Turbulent friction depends on the dimensionless **relative roughness** $\varepsilon / D$ (written $e$ or $e/d$ in **[T&S]** p. 1214) — the ratio of the average sand-grain-equivalent bump height $\varepsilon$ to the pipe bore $D$. Notice that the **same material** (e.g., commercial steel, $\varepsilon = 0.046\text{ mm}$) behaves much rougher in a small $25\text{ mm}$ pipe ($\varepsilon/D = 0.00184$) than in a large $200\text{ mm}$ header ($\varepsilon/D = 0.00023$), because the viscous sublayer thickness scales with bore size and $\mathrm{Re}$!
 
 | Pipe Material (`material`) | Visualcheme $\varepsilon$ ($\text{mm}$) | **[T&S]** Table 20.3 (p. 1216) | Notes & Physical Origin |
 | :--- | :---: | :---: | :--- |
@@ -134,8 +140,13 @@ Turbulent friction depends on the dimensionless **relative roughness** $\varepsi
 
 ## 6. Anatomy of Visualcheme's Moody Chart (`#diagram-chart-wrapper`)
 
-The Moody chart (`moody_data.ts`, `diagram_chart.ts`) plots $\log_{10} f_D \in [0.006, 0.12]$ against $\log_{10} \mathrm{Re} \in [500, 10^8]$:
+The Moody chart (`moody_data.ts`, `diagram_chart.ts`) plots $\log_{10} f_D \in [0.006, 0.12]$ against $\log_{10} \mathrm{Re} \in [500, 10^8]$, revealing four distinct physical regimes at a glance:
+- **Left diagonal line**: [Laminar Hagen–Poiseuille flow](#2-laminar-friction-exact-hagen-poiseuille-solution) ($f_D = 64/\mathrm{Re}$).
+- **Dashed gap ($2300\text{–}4000$)**: [Uncertain transition zone](#4-transition-zone-bridging-2300-le-re-4000).
+- **Sloping middle region (transitionally rough)**: Both $\mathrm{Re}$ and $\varepsilon/D$ affect $f$; the viscous sublayer partially buries wall bumps.
+- **Flat horizontal tails at right (fully rough / complete turbulence)**: Roughness elements protrude completely through the viscous sublayer; $f$ becomes independent of $\mathrm{Re}$ and viscosity $\mu$, depending purely on $\varepsilon/D$.
 
+Visual layers on screen:
 1. **Pale Background Reference Curves**:
    - Laminar line $f_D = 64/\mathrm{Re}$ for $\mathrm{Re} \in [500, 2300]$.
    - Nine Colebrook–White iso-roughness curves for $\mathrm{Re} \in [4000, 10^8]$: smooth pipe ($\varepsilon/D = 0$, lavender) and $\varepsilon/D \in \{5\times 10^{-5},\, 2\times 10^{-4},\, 10^{-3},\, 4\times 10^{-3},\, 8\times 10^{-3},\, 0.015,\, 0.03,\, 0.05\}$.
@@ -144,7 +155,7 @@ The Moody chart (`moody_data.ts`, `diagram_chart.ts`) plots $\log_{10} f_D \in [
 
 ### Worked Textbook Verification: **[T&S]** Example 20.1 (p. 1218)
 
-Preset `Towler Example 20.1 (25 mm, 120 m)` reproduces **[T&S]** Example 20.1 ($3500\text{ kg/h}$ water at $\sim 21\,^\circ\text{C}$, $D = 25\text{ mm}$, $L = 120\text{ m}$, commercial steel, half-open gate valve):
+Preset `Towler Example 20.1 (25 mm, 120 m)` reproduces **[T&S]** Example 20.1 ($3500\text{ kg/h}$ water at $\sim 21\,^\circ\text{C}$, $D = 25\text{ mm}$, $L = 120\text{ m}$, commercial steel, half-open [gate valve](03-minor-losses-fittings-and-valves.md#42-tabulated-kh-data-and-log-log-power-law-interpolation-frictionts)):
 - Velocity $v = 1.98\text{ m/s}$, $\mathrm{Re} \approx 49{,}900$, $\varepsilon/D = 0.046/25 = 0.00184$.
 - **[T&S]** rounds $\varepsilon/D \approx 0.002$, reads $f_{\text{T\&S}} = 0.0032$ ($f_D = 0.0256$) from Fig. 20.5, and obtains straight-pipe friction $\Delta P_f = 240.4\text{ kPa}$ and gate valve loss ($K = 4$) $\Delta P_{\text{valve}} = 7.83\text{ kPa}$.
-- Visualcheme's `tests/pipe_unit.test.ts` asserts agreement with **[T&S]** Example 20.1 on $\mathrm{Re}$, $\Delta P_f$, and $\Delta P_{\text{valve}}$ directly!
+- Visualcheme's `tests/pipe_unit.test.ts` asserts agreement with **[T&S]** Example 20.1 on $\mathrm{Re}$, $\Delta P_f$, and $\Delta P_{\text{valve}}$ directly! See the full [11-Preset Pedagogical Guide](06-validity-phase-change-and-presets.md#4-pedagogical-guide-to-all-11-quick-presets-preset-select) for more benchmark cases.

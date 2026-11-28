@@ -25,17 +25,27 @@ references:
 
 ### 1.1 The Friction Factor Triad (Factor of 4 & Factor of 8)
 
-All three friction factor definitions relate wall shear stress $\tau_w$ (written $R$ in **[T&S]**) to fluid kinetic energy per unit volume, but differ in their leading numerical multiplier:
+All three friction factor definitions relate wall shear stress $\tau_w$ (written $R$ in **[T&S]**) to fluid kinetic energy per unit volume, but differ in their leading numerical multiplier. Confusing these three conventions is one of the most frequent sources of $4\times$ or $8\times$ sizing errors in chemical engineering practice — see [Pipe Friction & the Moody Diagram](pipe-flow/02-friction-and-moody-diagram.md#1-the-darcy-weisbach-equation-and-friction-factor-conventions) for worked verification against **[T&S]** Example 20.1.
+
+Physically, the wall shear stress $\tau_w$ resists bulk motion over the wetted wall area $\pi D L$, while pressure drop $\Delta P_f$ pushes on the cross-sectional area $\pi D^2 / 4$. Equating those forces on a horizontal control volume gives the exact geometric link $\Delta P_f = 4\,(L/D)\,\tau_w$:
+- Defining $f_{\text{T\&S}} = \tau_w / (\rho v^2)$ produces the factor $4\,\rho v^2 = 8\,(\frac{1}{2}\rho v^2)$ in **[T&S]** Eq. (20.1).
+- Defining Fanning $C_f = \tau_w / (\frac{1}{2}\rho v^2)$ produces $4 C_f (L/D)(\frac{1}{2}\rho v^2)$.
+- Defining **Darcy–Weisbach** $f_D = 4 C_f = 8\tau_w / (\rho v^2)$ absorbs the geometric factor $4$ directly into $f_D$ so that $\Delta P_f$ and [minor losses](pipe-flow/03-minor-losses-fittings-and-valves.md#1-two-methods-for-minor-losses-velocity-heads-k-vs-equivalent-length-led) share the exact same velocity-head multiplier $\frac{1}{2}\rho v^2$ (allowing direct comparison $K \leftrightarrow f_D L_e/D$).
 
 | Convention | Symbol | Wall-Shear Definition | Straight-Pipe $\Delta P_f$ Formula | Laminar Value | Relation to Darcy $f_D$ | Where Used |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Darcy–Weisbach (Moody)** | $f$ or $f_D$ | $f_D = \dfrac{8 \tau_w}{\rho v^2}$ | $\Delta P_f = f_D \dfrac{L}{D} \dfrac{\rho v^2}{2}$ | $\dfrac{64}{\mathrm{Re}}$ | $1 \times f_D$ | **Visualcheme** (`friction.ts`, Moody chart), **[S&L]** Eq. (12.15, 12.18) |
+| **Darcy–Weisbach (Moody)** | $f$ or $f_D$ | $f_D = \dfrac{8 \tau_w}{\rho v^2}$ | $\Delta P_f = f_D \dfrac{L}{D} \dfrac{\rho v^2}{2}$ | $\dfrac{64}{\mathrm{Re}}$ | $1 \times f_D$ | **Visualcheme** (`friction.ts`, [Moody chart](pipe-flow/02-friction-and-moody-diagram.md#6-anatomy-of-visualchemes-moody-chart-diagram-chart-wrapper)), **[S&L]** Eq. (12.15, 12.18) |
 | **Fanning** | $C_f$ or $f_F$ | $C_f = \dfrac{2 \tau_w}{\rho v^2}$ | $\Delta P_f = 4 C_f \dfrac{L}{D} \dfrac{\rho v^2}{2} = 2 C_f \dfrac{L}{D} \rho v^2$ | $\dfrac{16}{\mathrm{Re}}$ | $\dfrac{1}{4} f_D$ | **[T&S]** Eq. (20.1b) & Eq. (20.26); **[S&L]** Eq. (12.18) |
 | **Coulson–Richardson (Basic)** | $f_{\text{T\&S}}$ or $j_f$ | $f_{\text{T\&S}} = \dfrac{\tau_w}{\rho v^2}$ | $\Delta P_f = 8 f_{\text{T\&S}} \dfrac{L}{d_i} \dfrac{\rho u^2}{2} = 4 f_{\text{T\&S}} \dfrac{L}{d_i} \rho u^2$ | $\dfrac{8}{\mathrm{Re}}$ | $\dfrac{1}{8} f_D$ | **[T&S]** Eq. (20.1), Fig. 20.5 (p. 1215), Ch. 19 Eq. (19.19) & Fig. 19.24 |
 
 $$\boxed{f_D = 4 C_f = 8 f_{\text{T\&S}}}$$
 
+> [!TIP]
+> **Sanity Check When Reading Any Friction Chart**: Always check the [laminar Hagen–Poiseuille line](pipe-flow/02-friction-and-moody-diagram.md#2-laminar-friction-exact-hagen-poiseuille-solution) at $\mathrm{Re} = 1000$: if $f = 0.064$, the chart is **Darcy**; if $f = 0.016$, it is **Fanning**; if $f = 0.008$, it is **Coulson–Richardson / [T&S]**.
+
 ### 1.2 Sign Conventions for Differences ($\Delta P$, $\Delta z$) and Work ($W$)
+
+Sign errors most commonly happen when substituting [elevation rise](pipe-flow/04-grade-lines-and-elevation.md#1-the-core-pedagogical-distinction-pressure-drop-ne-head-loss), [pump shaft work](pipe-flow/05-centrifugal-pumps-and-npsh.md#4-hydraulic-power-brake-power-and-pump-heating), or [ambient wall heat transfer](fundamentals/02-conservation-and-second-law.md#3-wall-heat-transfer-model-heattransfermode-ambienttempc) across equations from different textbooks. Always verify each term's physical sign (e.g., going uphill reduces outlet pressure; adding a pump increases outlet pressure and raises both HGL and EGL):
 
 | Quantity | Visualcheme Internal / UI | Towler & Sinnott **[T&S]** (Ch. 20.7.2) | Seider et al. **[S&L]** (Ch. 10 & Ch. 14) |
 | :--- | :--- | :--- | :--- |

@@ -14,6 +14,14 @@ export interface TheoryHeading {
   slug: string;
 }
 
+export interface TheorySectionPreview {
+  slug: string;
+  level: number;
+  title: string;
+  excerpt: string;
+  equation?: string;
+}
+
 export interface TheoryDoc {
   /** Normalized route slug, e.g. 'README', 'nomenclature', 'fundamentals/01-thermophysical-properties', 'pipe-flow/02-friction-and-moody-diagram'. */
   slug: string;
@@ -27,7 +35,7 @@ export interface TheoryDoc {
   shortTitle: string;
   /** Full document title from frontmatter or H1. */
   title: string;
-  /** Concise plain-text lead excerpt extracted for Wikipedia-style cross-link previews and search snippets. */
+  /** Concise lead excerpt extracted for Wikipedia-style cross-link previews and search snippets. */
   excerpt: string;
   /** First prominent display equation (raw LaTeX) extracted from the document, if any. */
   leadEquation?: string;
@@ -38,6 +46,8 @@ export interface TheoryDoc {
   html?: string;
   /** Headings extracted for TOC and anchor verification. */
   headings: TheoryHeading[];
+  /** Per-section previews keyed by heading slug for section-aware Wikipedia hover cards. */
+  sections: Record<string, TheorySectionPreview>;
   /** Searchable plain-text corpus (lowercase). */
   searchText: string;
   /** Sequential curriculum order (lower comes first). */
@@ -59,7 +69,10 @@ export interface TheoryConcept {
   title: string;
   /** Optional KaTeX LaTeX expression rendered prominently inside the preview card. */
   equation?: string;
-  /** Concise textbook-grounded explanation (1–3 sentences, may contain inline $...$ LaTeX). */
+  /**
+   * Detailed textbook-grounded explanation (may contain inline `$...$` LaTeX, `**bold**`,
+   * `` `code` ``, and `[[label|conceptId]]` links to related concepts).
+   */
   summary: string;
   /** Short provenance string(s), e.g. '[T&S] Ch. 20.4.1 Eq. (20.1) · [S&L] Ch. 12.3'. */
   citation: string;
@@ -69,6 +82,8 @@ export interface TheoryConcept {
   anchor?: string;
   /** Optional preset ID to offer a one-click "Try in simulator" jump. */
   presetId?: string;
+  /** Related concept IDs shown as interconnected topic chips in previews and reader rails. */
+  related?: string[];
 }
 
 export interface TheorySearchHit {
